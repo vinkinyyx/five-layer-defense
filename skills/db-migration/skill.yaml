@@ -1,0 +1,34 @@
+# skills/db-migration/skill.yaml
+name: db-migration
+version: 1.0.0
+description: 安全执行数据库 schema 变更（先备份、后迁移、可回滚）
+category: database
+
+trigger:
+  keywords: ["迁移", "migration", "schema变更", "改表"]
+  intent: db_migration
+
+params:
+  - name: migration_name
+    type: string
+    required: true
+  - name: direction
+    type: enum [up, down]
+    default: up
+  - name: dry_run
+    type: boolean
+    default: true
+
+permissions:
+  - prisma:migrate
+  - postgres:backup
+  - postgres:restore
+
+model_hint: claude-sonnet
+max_steps: 12
+timeout: 600s
+
+skill_doc: ./SKILL.md
+references:
+  - ./references/backup-strategy.md
+  - ./references/rollback-templates/

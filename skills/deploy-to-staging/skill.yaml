@@ -1,0 +1,41 @@
+# skills/deploy-to-staging/skill.yaml
+# ① 第一层：预加载元数据（Agent 启动时读取，~200 Token）
+name: deploy-to-staging
+version: 1.2.0
+description: 将当前分支部署到测试环境并执行冒烟测试
+category: deploy
+
+trigger:
+  keywords: ["部署", "deploy", "发布到测试", "staging"]
+  intent: deploy_to_staging
+
+params:
+  - name: branch
+    type: string
+    required: true
+    default: "$(git branch --show-current)"
+  - name: run_smoke_test
+    type: boolean
+    default: true
+  - name: skip_backup
+    type: boolean
+    default: false
+
+permissions:
+  - docker:build
+  - docker:run
+  - ssh:staging-server
+  - git:read
+
+model_hint: claude-sonnet
+max_steps: 15
+timeout: 300s
+
+# 第二层入口
+skill_doc: ./SKILL.md
+
+# 第三层资源
+references:
+  - ./references/docker-compose.yml
+  - ./references/nginx.conf.template
+  - ./references/rollback-procedure.md

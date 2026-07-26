@@ -1,0 +1,37 @@
+# skills/incident-response/skill.yaml
+name: incident-response
+version: 1.0.0
+description: 生产事故响应流程（止损 → 定位 → 修复 → 复盘）
+category: ops
+
+trigger:
+  keywords: ["事故", "incident", "线上问题", "p0", "p1", "故障"]
+  intent: incident_response
+  severity_required: true
+
+params:
+  - name: severity
+    type: enum [P0, P1, P2, P3]
+    required: true
+  - name: symptom
+    type: string
+    required: true
+  - name: affected_scope
+    type: string
+    required: true
+
+permissions:
+  - logs:read
+  - metrics:read
+  - trace:read
+  - deploy:rollback
+  - ssh:production-readonly
+
+model_hint: claude-opus
+max_steps: 30
+timeout: 1800s
+
+skill_doc: ./SKILL.md
+references:
+  - ./references/runbooks/
+  - ./references/escalation.md

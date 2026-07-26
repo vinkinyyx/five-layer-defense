@@ -1,0 +1,70 @@
+# guardrails/eval/eval-pipeline.yaml
+# Eval 闭环配置：Trace → Eval → Bad Case → Guardrail 更新 → 回归验证
+version: "1.0.0"
+
+# ───── Trace 采集 ─────
+trace:
+  enabled: true
+  retention_days: 180
+  fields:
+    - session_id
+    - agent_id
+    - operation
+    - input_hash
+    - output_hash
+    - tokens
+    - duration_ms
+    - guardrail_result
+  destination: "database"  # 也可改为 s3 / elasticsearch
+
+# ───── Eval 评估 ─────
+eval:
+  test_cases_dir: ./eval/test-cases/
+  schedule: "0 3 * * *"  # 每日 3:00 批跑
+  batch_size: 50
+  
+  dimensions:
+    - name: correctness
+      weight: 0.35
+      criteria: "输出是否符合需求描述"
+    - name: security
+      weight: 0.25
+      criteria: "无安全漏洞 / 无硬编码密钥 / 无注入风险"
+    - name: compliance
+      weight: 0.20
+      criteria: "符合 ESLint / 文件边界 / 技术栈约定"
+    - name: efficiency
+      weight: 0.20
+      criteria: "Token 效率 / 执行时间 / 重试次数"
+
+  thresholds:
+    min_overall_score: 0.85
+    max_false_positive_rate: 0.01  # 误杀率 < 1%
+
+# ───── Bad Case 管理 ─────
+bad_case:
+  auto_store: true
+  severity_rules:
+    - condition: "security_check == failed"
+      severity: "critical"
+    - condition: "correctness_score < 0.5"
+      severity: "high"
+    - condition: "compliance_score < 0.7"
+      severity: "medium"
+
+  # Bad Case 驱动 Guardrail 更新
+  guardrail_update:
+    enabled: true
+    trigger: "weekly"  # 每周汇总
+    min_cases: 3       # 同类型 Bad Case ≥ 3 才触发规则更新
+    review_required: true  # 更新前需人工审核
+
+# ───── 回归验证 ─────
+regression:
+  enabled: true
+  after_guardrail_update: true
+  test_set: "./eval/regression-suite/"
+  acceptance:
+    - "误杀率 < 1%"
+    - "召回率 ≥ 95%"
+    - "原有测试用例全部通过"

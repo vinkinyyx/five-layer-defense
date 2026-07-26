@@ -1,0 +1,74 @@
+# memory/governance.yaml
+# 记忆治理策略
+version: "1.0.0"
+
+# ────────────── 写入策略 ──────────────
+write_policies:
+  working_memory:
+    auto: true
+    trigger: "每次工具调用"
+    retention: "4h 或会话结束"
+
+  episodic_memory:
+    auto_distill: true
+    trigger: "会话结束"
+    human_review: false  # 自动蒸馏即可
+    dedup_strategy: "contextHash"
+
+  semantic_memory:
+    auto: false
+    trigger: "手动创建或审核后"
+    human_review: true   # 必须人工审核
+    require_fields: ["title", "content", "category"]
+
+  procedural_memory:
+    auto: true
+    trigger: "Skill 执行完成后"
+    metric_update: true
+
+# ────────────── 过期与清理 ──────────────
+expiration:
+  working:
+    ttl: "4h"
+    action: "会话结束时主动清理"
+  episodic:
+    ttl: "90d"
+    action: "过期后仅保留聚合摘要"
+    aggregate_window: "7d"
+  semantic:
+    deprecated_grace: "30d"
+    action: "自动归档到 ARCHIVED"
+  procedural:
+    deprecation_flow:
+      - "标记 deprecated"
+      - "30d 迁移期"
+      - "归档但保留路径"
+
+# ────────────── 脱敏规则 ──────────────
+redaction:
+  enabled: true
+  apply_to: ["episodic", "semantic"]
+  patterns:
+    - email
+    - phone
+    - id_card
+    - ip_address
+    - api_keys
+    - internal_urls
+  implementation: "memory/redact.ts"
+
+# ────────────── 检索策略 ──────────────
+retrieval:
+  hybrid:
+    enabled: true
+    bm25_weight: 0.5
+    vector_weight: 0.5
+    rrf_k: 60
+  default_top_k: 5
+  freshness_priority: "current_only"  # 只返回 CURRENT
+
+# ────────────── 备份 ──────────────
+backup:
+  schedule: "0 2 * * *"  # 每日 2:00
+  retention: "30d"
+  target: "s3://memory-backups/{date}/"

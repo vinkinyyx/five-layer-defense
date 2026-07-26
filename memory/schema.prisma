@@ -1,0 +1,142 @@
+// memory/schema.prisma
+// 四层记忆系统的 PostgreSQL Schema
+// 启用 pgvector 扩展以支持语义检索
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector, pg_trgm]
+}
+
+// ─────────────────────────────────────────────
+// 1. Episodic Memory（情景记忆）
+//    存储过往任务的动作序列、决策路径、案例
+// ─────────────────────────────────────────────
+model EpisodicMemory {
+  id           String    @id @default(uuid()) @db.Uuid
+  task         String    @db.Text
+  actions      Json      // [{step, action, result, timestamp}, ...]
+  outcome      Outcome
+  keyLearning  String    @db.Text
+  contextHash  String    @db.VarChar(64)  // 用于去重
+  tags         String[]
+  embedding    Unsupported("vector(1536)")?  // 用于语义检索
+  createdAt    DateTime  @default(now()) @db.Timestamptz
+  expiresAt    DateTime  @db.Timestamptz  // TTL = createdAt + 90 天
+
+  @@index([outcome])
+  @@index([createdAt])
+  @@index([tags], type: Gin)
+  @@map("episodic_memory")
+}
+
+enum Outcome {
+  SUCCESS
+  FAILURE
+  PARTIAL
+}
+
+// ─────────────────────────────────────────────
+// 2. Semantic Memory（语义记忆）
+//    业务领域知识、架构文档、API 规范
+// ─────────────────────────────────────────────
+model SemanticMemory {
+  id          String           @id @default(uuid()) @db.Uuid
+  title       String           @db.VarChar(200)
+  content     String           @db.Text
+  category    MemoryCategory
+  freshness   Freshness        @default(CURRENT)
+  version     String           @default("1.0.0") @db.VarChar(20)
+  source      String?          @db.VarChar(200)  // 来源文档/链接
+  embedding   Unsupported("vector(1536)")?
+  metadata    Json?
+  createdAt   DateTime         @default(now()) @db.Timestamptz
+  updatedAt   DateTime         @updatedAt @db.Timestamptz
+  archivedAt  DateTime?        @db.Timestamptz
+
+  @@index([category])
+  @@index([freshness])
+  @@index([updatedAt])
+  @@map("semantic_memory")
+}
+
+enum MemoryCategory {
+  BUSINESS_DOMAIN      // 业务领域知识
+  ARCHITECTURE         // 系统架构
+  API_SPEC             // 接口规范
+  TECH_DEBT            // 技术债务
+  KNOWN_ISSUES         // 已知问题
+  EXTERNAL_API         // 外部 API 文档
+}
+
+enum Freshness {
+  CURRENT
+  DEPRECATED
+  ARCHIVED
+}
+
+// ─────────────────────────────────────────────
+// 3. Procedural Memory（程序性记忆）
+//    固化能力的元数据（实际代码在 skills/ 目录）
+// ─────────────────────────────────────────────
+model ProceduralMemory {
+  id            String    @id @default(uuid()) @db.Uuid
+  skillName     String    @unique @db.VarChar(100)
+  skillPath     String    @db.VarChar(500)  // 指向 skills/<name>/
+  version       String    @default("1.0.0") @db.VarChar(20)
+  callCount     Int       @default(0)
+  successCount  Int       @default(0)
+  failCount     Int       @default(0)
+  avgDurationMs Int       @default(0)
+  lastCalledAt  DateTime? @db.Timestamptz
+  deprecatedAt  DateTime? @db.Timestamptz
+  createdAt     DateTime  @default(now()) @db.Timestamptz
+
+  @@index([skillName])
+  @@map("procedural_memory")
+}
+
+// ─────────────────────────────────────────────
+// 4. Working Memory（工作记忆）
+//    仅会话内有效，会话结束自动蒸馏到 episodic 后清除
+// ─────────────────────────────────────────────
+model WorkingMemory {
+  id         String   @id @default(uuid()) @db.Uuid
+  sessionId  String   @db.Uuid
+  agentId    String   @db.VarChar(50)
+  payload    Json     // 工具调用记录、中间结果
+  tokenCount Int
+  createdAt  DateTime @default(now()) @db.Timestamptz
+  expiresAt  DateTime @db.Timestamptz  // 通常 = session end
+
+  @@index([sessionId])
+  @@index([expiresAt])
+  @@map("working_memory")
+}
+
+// ─────────────────────────────────────────────
+// 5. Audit Log（审计日志，跨层共享）
+// ─────────────────────────────────────────────
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  sessionId   String   @db.Uuid
+  agentId     String   @db.VarChar(50)
+  operation   String   @db.VarChar(100)
+  inputHash   String   @db.VarChar(64)
+  outputHash  String?  @db.VarChar(64)
+  tokens      Int      @default(0)
+  durationMs  Int      @default(0)
+  guardrailResult Json?  // {input: passed/failed, output: passed/failed}
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  @@index([sessionId])
+  @@index([agentId])
+  @@index([operation])
+  @@index([createdAt])
+  @@map("audit_log")
+}

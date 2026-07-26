@@ -1,0 +1,30 @@
+# skills/code-review/skill.yaml
+name: code-review
+version: 1.5.0
+description: 对 PR diff 进行多维度代码审查（正确性 / 安全 / 性能 / 规范）
+category: review
+
+trigger:
+  keywords: ["review", "审查", "检查代码", "pr review"]
+  intent: code_review
+
+params:
+  - name: diff
+    type: string
+    required: true
+  - name: focus
+    type: enum [correctness, security, performance, style, all]
+    default: all
+
+permissions:
+  - git:read
+  - file:read
+
+model_hint: claude-opus  # 复杂审查用强模型
+max_steps: 8
+timeout: 180s
+
+skill_doc: ./SKILL.md
+references:
+  - ./references/review-checklist.md
+  - ./references/security-rules.md
